@@ -82,12 +82,19 @@ class Vizsla(Container):
         self._graph = None
         self._selected_df = None
 
+        scale = (
+            (1, 1)
+            if self._seg_layer_combo.value is None
+            else self._seg_layer_combo.value.scale[-2:]
+        )
+
         self._shape_layer = viewer.add_shapes(
             name='Vizsla',
             properties={
                 'tracklet_id': np.array([]),
                 'verts': np.array([], dtype=str),
             },
+            scale=scale,
         )
         self._shape_layer.opacity = 1.0
         self._shape_layer.editable = False
@@ -206,13 +213,27 @@ class Vizsla(Container):
             self._auto_save_progbar.visible = False
             self.native.layout().invalidate()
 
+            # set the shape layer scale to match the segmentation layer scale
+            scale = (
+                (1, 1)
+                if self._seg_layer_combo.value is None
+                else self._seg_layer_combo.value.scale[-2:]
+            )
+            self._shape_layer.scale = scale
+
             if create_track_layer:
                 graph, tracks_coords, tracks_graph = res
                 self._graph = graph
+                scale = (
+                    (1, 1, 1)
+                    if self._seg_layer_combo.value is None
+                    else self._seg_layer_combo.value.scale
+                )
                 trks = self._viewer.add_tracks(
                     data=tracks_coords,
                     name='tracks',
                     graph=tracks_graph,
+                    scale=scale,
                 )
                 self._tracking_layer_combo.value = trks
                 self._viewer.layers.append(self._viewer.layers.pop('Vizsla'))
@@ -268,14 +289,14 @@ class Vizsla(Container):
             )
             return
 
-        label = seg_layer.get_value(event.position)
+        label = seg_layer.get_value(seg_layer.world_to_data(event.position))
 
         # clear Vizsla layer if background is clicked
         if label is None or label == 0:
             self._reset_shape_layer()
             return
 
-        tidx = int(event.position[-3])
+        tidx = int(seg_layer.world_to_data(event.position)[-3])
         node = self._graph.filter(
             (td.NodeAttr('label') == label) & (td.NodeAttr('t') == tidx)
         )

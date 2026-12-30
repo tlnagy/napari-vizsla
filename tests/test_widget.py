@@ -11,11 +11,13 @@ class FakeEvent:
 
 
 @pytest.fixture
-def load_vizsla(make_napari_viewer):
+def load_vizsla(make_napari_viewer, request):
+    scale = getattr(request, 'param', (1.0, 1.0, 1.0))
+
     viewer = make_napari_viewer()
     v = Vizsla(viewer)
     viewer.window.add_dock_widget(v)
-    viewer.open('tests/example_tracks', stack=True)
+    viewer.open('tests/example_tracks', stack=True, scale=scale)
 
     return v, viewer
 
@@ -46,7 +48,9 @@ def test_vizsla_graph_update(load_vizsla_w_graph):
 
 
 def simulate_click(viewer, v, position):
-    viewer.dims.current_step = (position[-3], 0, 0)
+    viewer.dims.current_step = v._seg_layer_combo.value.world_to_data(
+        (position[-3], 0, 0)
+    )
     event = FakeEvent(position=position)
     gen = v.display_tracks(v._shape_layer, event)
 
@@ -121,3 +125,13 @@ def test_vizsla_link_complex(load_vizsla_w_graph):
         match='Cannot link tracklets, as the first tracklet has children already!',
     ):
         v.link(viewer)
+
+
+# Test handling of scaled images
+@pytest.mark.parametrize('load_vizsla', [(180.0, 0.223, 0.223)], indirect=True)
+def test_vizsla_mouse_click_highlight(load_vizsla_w_graph):
+    v, viewer = load_vizsla_w_graph
+
+    simulate_click(viewer, v, (1260.0, 249.70, 589.21))
+
+    assert 'polygon' in v._shape_layer.shape_type
